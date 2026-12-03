@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         eBird Text Input Assistant
 // @namespace    http://tampermonkey.net/
-// @version      2026-11-27_1.12.17
+// @version      2026-12-03_1.12.18
 // @description  Parse Taiwan birding notes, fill eBird forms, verify page values, and optionally submit after successful verification.
 // @author       ChrisTorng
 // @homepage     https://github.com/ChrisTorng/eBirdScripts/
@@ -21343,7 +21343,49 @@
     const dashboardEnabledKey = 'ebirdTextInputAssistant:dashboardSyncEnabled';
     const dashboardQueuePrefix = 'ebirdTextInputAssistant:dashboardSync:';
     const readSyncValue = (key, fallback) => typeof GM_getValue === 'function' ? GM_getValue(key, fallback) : fallback;
-    function readDashboardSnapshot() {
+    function dashboardLocationIds(root){
+        const ids=new Set();
+        const add=v=>{if(/^L\d+$/.test(v||''))ids.add(v)};
+        for(const a of root.querySelectorAll('a[href]')){
+            try{
+                const u=new URL(a.getAttribute('href'),location.origin);
+                if(u.origin!==location.origin)continue;
+                add((u.pathname.match(/\/(?:hotspot|location)\/(L\d+)(?:\/|$)/)||[])[1]);
+                for(const [k,v] of u.searchParams)if(/^loc(?:ation)?id$/i.test(k))add(v);
+            }catch{}
+        }
+        for(const n of root.querySelectorAll('[data-locationid],[data-location-id],[data-locid],[data-loc-id]')){
+            for(const k of ['data-locationid','data-location-id','data-locid','data-loc-id'])add(n.getAttribute(k));
+        }
+        return ids;
+    }
+    async function readDashboardLocationFromEdit(){
+        const id=(location.pathname.match(/\/checklist\/(S\d+)\/?$/)||[])[1];
+        if(!id||!findEditSpeciesLink())throw Error('目前頁面沒有可確認的本人編輯權限');
+        const links=Array.from(document.querySelectorAll('a[href]')).filter(a=>!a.closest('#'+panelId)&&/^(?:編輯地點|修改地點|Edit Location|編輯日期和努力量|編輯日期與努力量|Edit Date and Effort)$/i.test(a.textContent.replace(/\s+/g,' ').trim()));
+        for(const a of links){
+            try{
+                const u=new URL(a.getAttribute('href'),location.origin);
+                const sub=u.searchParams.get('subID')||u.searchParams.get('subId');
+                if(u.origin!==location.origin||sub!==id||!/\/(?:edit|submit)\/(?:location|effort)\/?$/.test(u.pathname))continue;
+                const response=await fetch(u.href,{method:'GET',credentials:'same-origin',cache:'no-store'});
+                if(!response.ok)continue;
+                const final=new URL(response.url||u.href);
+                if(final.origin!==location.origin||(final.searchParams.get('subID')||final.searchParams.get('subId'))!==id||!/\/(?:edit|submit)\/(?:location|effort)\/?$/.test(final.pathname))continue;
+                const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+                const ids=new Set();
+                const add=v=>{if(/^L\d+$/.test(v||''))ids.add(v)};
+                for(const [k,v] of final.searchParams)if(/^loc(?:ation)?id$/i.test(k))add(v);
+                for(const field of doc.querySelectorAll('input[type="hidden"],select')){
+                    if(!/^(?:p-)?loc(?:ation)?-?id$/i.test(field.name||field.id||''))continue;
+                    add(field.tagName==='SELECT'?field.querySelector('option[selected]')?.value:field.value);
+                }
+                if(ids.size===1)return [...ids][0];
+            }catch{}
+        }
+        throw Error('正式頁未提供 eBird 地點 ID，且無法從此清單的編輯頁確認；尚未同步，請勿重新提交鳥單');
+    }
+    function readDashboardSnapshot(verifiedLocationId) {
         const id = (location.pathname.match(/\/checklist\/(S\d+)\/?$/) || [])[1];
         const edit = findEditSpeciesLink();
         if (!id || !edit) throw Error('目前頁面沒有可確認的本人編輯權限');
@@ -21356,11 +21398,22 @@
         const primary=sectionFor('primary-details'), effort=sectionFor('other-details-effort');
         if(!primary||!effort)throw Error('完成頁地點或努力量尚未載入');
         const loc=Array.from(primary.querySelectorAll('a[href]')).find(a=>/\/(?:hotspot|location)\/L\d+(?:[/?#]|$)/.test(a.getAttribute('href')));
-        const locationId=loc&&(loc.getAttribute('href').match(/\/(L\d+)/)||[])[1];
-        const locationName=(primary.querySelector('[data-locationname]')||loc)?.textContent.trim();
-        const time=primary.querySelector('time[datetime]');
-        const timestamp=time?.getAttribute('datetime')?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
-        if(!locationId||!locationName||!timestamp)throw Error('無法從正式頁確認地點代碼或日期時間');
+        const locationNameNode=primary.querySelector('[data-locationname]')||loc||primary.querySelector('.Heading--h3');
+        const locationName=(locationNameNode?.getAttribute('data-locationname')||locationNameNode?.textContent||'').trim();
+        const ids=dashboardLocationIds(primary);
+        if(ids.size>1)throw Error('正式頁有多個不同的 eBird 地點 ID');
+        const locationId=[...ids][0]||verifiedLocationId;
+        const time=primary.querySelector('time[datetime]')||primary.querySelector('time');
+        const iso=time?.getAttribute('datetime')?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+        const shown=parseDisplayedDateTime(time?.textContent||'');
+        const pad=n=>String(n).padStart(2,'0');
+        const timestamp=iso||(shown.date&&shown.time?[null,shown.date.year+'-'+pad(shown.date.month)+'-'+pad(shown.date.day),pad(shown.time.hour)+':'+pad(shown.time.minute)]:null);
+        if(!locationName)throw Error('無法從正式頁確認地點名稱');
+        if(!timestamp)throw Error('無法從正式頁確認日期時間');
+        if(!/^L\d+$/.test(locationId||'')){
+            const error=Error('正式頁缺少 eBird 地點 ID（L 開頭；樣區代碼不能代替）');
+            error.code='DASHBOARD_LOCATION_ID_MISSING';throw error;
+        }
         const protocol=effort.querySelector('.Heading-main')?.textContent.trim();
         if(!protocol)throw Error('無法確認努力量類型');
         const incidental=/^(Incidental|附帶紀錄)$/i.test(protocol), traveling=/^(Traveling|行進計數)$/i.test(protocol), stationary=/^(Stationary|定點計數)$/i.test(protocol);
@@ -21418,7 +21471,11 @@
             running=true;details.hidden=true;line.textContent='個人儀表板：同步中…';
             let tab,key;
             try{
-                const snapshot=readDashboardSnapshot();
+                let snapshot;
+                try{snapshot=readDashboardSnapshot()}catch(e){
+                    if(e.code!=='DASHBOARD_LOCATION_ID_MISSING')throw e;
+                    snapshot=readDashboardSnapshot(await readDashboardLocationFromEdit());
+                }
                 const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);const nonce=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');key=dashboardQueuePrefix+nonce;
                 GM_setValue(key,{status:'pending',snapshot,created:Date.now()});
                 tab=GM_openInTab(dashboardSyncOrigin+'/sync.html#ebird-sync='+nonce,{active:false,insert:true});

@@ -400,3 +400,29 @@ test('dashboard snapshot requires an editable formal checklist, reads actual val
  document.querySelector('#whiwag a').textContent='Unknown Bird (Wrong group)';
  assert.throws(()=>api.readDashboardSnapshot(),/分類群/);
 });
+
+
+test('dashboard reads rewritten local date and location ID from a map query, not the atlas grid',()=>{
+    const {document,api}=load(fixture('2026/11/30'));
+    document.body.insertAdjacentHTML('beforeend','<a href="/atlastw/edit/checklist?subID=S123456789">編輯鳥種</a>');
+    const primary=document.querySelector('section');
+    primary.innerHTML='<time>周一 2026/11/30<span>09:00</span></time><h3 class="Heading--h3">Test Park</h3><a href="/atlastw/map?locID=L1001">地圖</a><a href="/atlastw/atlas/TPQ051">TPQ051</a>';
+    const snap=api.readDashboardSnapshot();
+    assert.equal(snap.location_id,'L1001');
+    assert.equal(snap.location,'Test Park');
+    assert.equal(snap.date,'2026-11-30');
+    assert.equal(snap.time,'09:00');
+    primary.querySelector('a').remove();
+    assert.throws(()=>api.readDashboardSnapshot(),/缺少 eBird 地點 ID/);
+    assert.equal(api.readDashboardSnapshot('L1001').location_id,'L1001');
+    assert.throws(()=>api.readDashboardSnapshot('TPQ051'),/缺少 eBird 地點 ID/);
+    primary.querySelector('time').textContent='2026/11/30';
+    assert.throws(()=>api.readDashboardSnapshot('L1001'),/日期時間/);
+});
+
+test('dashboard refuses conflicting official location identifiers',()=>{
+    const {document,api}=load(fixture('2026/9/5'));
+    document.body.insertAdjacentHTML('beforeend','<a href="/atlastw/edit/checklist?subID=S123456789">編輯鳥種</a>');
+    document.querySelector('section').insertAdjacentHTML('beforeend','<a href="/map?locID=L9999">map</a>');
+    assert.throws(()=>api.readDashboardSnapshot(),/多個不同/);
+});
