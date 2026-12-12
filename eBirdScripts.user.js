@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         eBird Scripts
-// @version      2026-09-26_1.4.0
+// @version      2026-12-13_1.4.1
 // @description  Enchance eBird pages.
 // @match        https://ebird.org/*
 // @author       ChrisTorng
@@ -13,6 +13,19 @@
 // @grant        GM_registerMenuCommand
 // @run-at       document-start
 // ==/UserScript==
+
+// BEGIN TM SCRIPT VERSION REGISTRY
+;(function register(record) {
+    try {
+        document.addEventListener('tm-webdiag:versions:request:v1', event => {
+            if (typeof event.detail !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(event.detail)) return;
+            document.dispatchEvent(new CustomEvent('tm-webdiag:versions:response:v1', {
+                detail: JSON.stringify({ request: event.detail, ...record })
+            }));
+        });
+    } catch (_) { /* Diagnostics must never prevent the script from running. */ }
+})({"name":"eBird Scripts","version":"2026-12-13_1.4.1","namespace":"","bundledIn":null});
+// END TM SCRIPT VERSION REGISTRY
 
 (function() {
     'use strict';
