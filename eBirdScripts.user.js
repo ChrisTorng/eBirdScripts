@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         eBird Scripts
-// @version      2026-12-13_1.4.1
+// @version      2026-12-13_1.4.2
 // @description  Enchance eBird pages.
 // @match        https://ebird.org/*
 // @author       ChrisTorng
@@ -24,11 +24,20 @@
             }));
         });
     } catch (_) { /* Diagnostics must never prevent the script from running. */ }
-})({"name":"eBird Scripts","version":"2026-12-13_1.4.1","namespace":"","bundledIn":null});
+})({"name":"eBird Scripts","version":"2026-12-13_1.4.2","namespace":"","bundledIn":null});
 // END TM SCRIPT VERSION REGISTRY
 
 (function() {
     'use strict';
+
+    function redirectSubmitToAtlasTaiwan() {
+        const { origin, pathname, search, hash } = window.location;
+        if (pathname !== '/submit' && pathname !== '/submit/') {
+            return false;
+        }
+        window.location.replace(origin + '/atlastw/submit' + search + hash);
+        return true;
+    }
 
     function redirectBrokenMyEbirdUrl() {
         if (window.location.pathname !== '/atlastw/myebird/TW'
@@ -39,7 +48,7 @@
         return true;
     }
 
-    if (redirectBrokenMyEbirdUrl()) {
+    if (redirectSubmitToAtlasTaiwan() || redirectBrokenMyEbirdUrl()) {
         return;
     }
 

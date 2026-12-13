@@ -126,6 +126,14 @@ test('removes only the broken my eBird continue query', () => {
     assert.equal(otherPage.replacedUrl(), '');
 });
 
+test('redirects only the regular submit landing page to Atlas Taiwan', () => {
+    assert.equal(load('https://ebird.org/submit').replacedUrl(), 'https://ebird.org/atlastw/submit');
+    assert.equal(load('https://ebird.org/submit/?foo=1#top').replacedUrl(), 'https://ebird.org/atlastw/submit?foo=1#top');
+    for (const pathname of ['/atlastw/submit', '/submit/effort', '/submit/checklist', '/submission', '/explore']) {
+        assert.equal(load('https://ebird.org' + pathname).replacedUrl(), '', pathname);
+    }
+});
+
 test('rewrites Traditional Chinese dates and leaves English dates unchanged', () => {
     const { api } = load();
     assert.equal(api.formatTraditionalChineseDates('周三 9月 02, 2026 1:01 上午'), '2026/9/2 (三) 1:01 上午');

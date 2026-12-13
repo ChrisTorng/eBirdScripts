@@ -19,6 +19,7 @@
 eBird Scripts 是一個 [Tampermonkey](https://www.tampermonkey.net/) 使用者腳本，用於增強 [eBird](https://ebird.org) 網站的功能。
 
 - 繁體中文介面的日期統一改為「年/月/日」；含星期時顯示為「2026/9/2 (三)」，提交頁日期欄位也依序排列為年、月、日。英文介面維持 eBird 原格式。
+- 開啟一般 eBird 的 `/submit` 時，自動導向臺灣繁殖鳥類大調查的 `/atlastw/submit`；保留網址參數及片段，不影響後續填寫頁面。
 - 開啟異常的 `/atlastw/myebird/TW?continue` 時，自動移除 `?continue` 並重新導向正常的「我的 eBird」頁面。
 - 在全站瀏覽列同時提供「資料探索」與「TW 資料探索」，可直接切換一般 eBird 與臺灣繁殖鳥類大調查的探索頁面。
 - [eBird 熱門鳥點](https://ebird.org/hotspots)
